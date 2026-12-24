@@ -21,7 +21,7 @@ try {
 } catch {}
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
-let g = null, msg = null, fresh = null, focus = null, timer = 0, live = null;
+let g = null, msg = null, fresh = null, rareNow = null, focus = null, timer = 0, live = null;
 
 // A losing miss can still be disputed, so the map stays hidden until that is settled.
 const pending = () => g.over?.why === 'dark' && !!msg?.text0 && !!msg.acts;
@@ -43,6 +43,7 @@ const outRule = n => `${['', 'One', 'Two', 'Three', 'Four', 'Five'][n]} wrong an
 const HEART = ['01100001100', '11110011110', '11111111111', '11111111111', '01111111110', '00111111100', '00011111000', '00001110000', '00000100000'];
 const heart = on => `<svg class="${on ? '' : 'out'}" viewBox="0 0 11 9">${HEART.map((r, y) => [...r].map((c, x) => c === '1' ? `<path d="M${x} ${y}h1v1h-1z" fill="${on ? x > 1 && x < 4 && y === 1 ? '#fff' : '#ff5a4f' : '#3b557d'}"/>` : '').join('')).join('')}</svg>`;
 const hearts = n => `<span class="hearts" role="img" aria-label="${plural(n, 'heart')} left">${Array.from({ length: Math.max(n, g.strikes) }, (_, i) => heart(i < n)).join('')}</span>`;
+const theirs = r => r.found.length + (r.rare || 0);
 const owner = id => id in g.by ? g.by[id] ? 'them' : 'you' : null;
 
 /* ---------- home ---------- */
@@ -64,9 +65,9 @@ const home = () => {
       `<input id="name${i}" data-name="${i}" maxlength="12" aria-label="Player ${i + 1} name" placeholder="Player ${i + 1}" value="${esc(save.names[i])}">`).join('')}</div>` : ''}
   </section>
   <div class="in"><div class="maps">${list.map(c => {
-    const size = E.load(c.id).items.length, best = save.found[c.id];
+    const size = E.load(c.id).items.length, extra = E.load(c.id).rares.length, best = save.found[c.id];
     return `<button class="pick" data-cat="${c.id}"><div class="win"><canvas data-map="${c.id}" aria-hidden="true"></canvas></div>
-      <span>${esc(c.title)}<b>${best === undefined || duel ? `${size} to find` : `Best ${best}/${size}`}</b></span></button>`;
+      <span>${esc(c.title)}<b>${best === undefined || duel ? `${size} to find${extra ? ` + ${extra} rare` : ''}` : extra ? `Best: ${best} found` : `Best ${best}/${size}`}</b></span></button>`;
   }).join('')}</div></div>
   <footer class="in foot"><h2>Testing: how many wrong answers?</h2>
     <div class="row strikes" role="group" aria-label="Wrong answers allowed">${Array.from({ length: E.MAX_STRIKES }, (_, i) =>
@@ -94,9 +95,9 @@ const start = (catId, mode, rival = null) => {
   g = E.create(catId, mode, who, rival, rival?.strikes || save.lives);
   // Only the first solo go at today's category is the daily; a friend's challenge counts too.
   if (mode === 'solo' && catId === today().id && !(dayNo() in save.days)) g.daily = dayNo();
-  msg = { text: rival ? `${rival.name} found ${rival.found.length}. Can you beat that? ${outRule(g.strikes)}`
+  msg = { text: rival ? `${rival.name} found ${theirs(rival)}. Can you beat that? ${outRule(g.strikes)}`
     : mode === 'solo' ? 'The map is covered in fog. Name one to set off!' : `Take turns. ${outRule(g.strikes)}` };
-  fresh = focus = null;
+  fresh = focus = rareNow = null;
   live = null;
   changed(); scrollTo(0, 0);
 };
@@ -120,14 +121,17 @@ const areas = cat => {
   const now = fresh !== null ? cat.items[fresh].layer : -1, fog = all.filter(a => !a.known).length;
   // The area you just added to comes first, so you never have to hunt for it.
   const known = all.filter(a => a.known).sort((a, b) => (b.i === now) - (a.i === now));
-  $('.areas').innerHTML = known.map(({ l, i, n, left, done }) => {
+  // Rare finds have no blanks: there's no telling how many are left.
+  const extra = E.rares(g), rareCard = extra.length ? `<section class="area rare ${rareNow && !open ? 'now' : ''}" id="rare"><h3>Rare finds<span>✨ ${extra.length}</span></h3>
+    <ul>${extra.map(n => `<li class="${g.rare[n] ? 'them' : 'you'} ${n === rareNow ? 'new' : ''}">${esc(n)}</li>`).join('')}</ul></section>` : '';
+  $('.areas').innerHTML = (rareNow ? rareCard : '') + known.map(({ l, i, n, left, done }) => {
     const got = l.ids.filter(id => id in g.by), miss = l.ids.filter(id => !(id in g.by));
     return `<section class="area ${i === now && !open ? 'now' : ''}" id="area${i}" style="--g:${w.biomes[i].g[0]}">
       <h3>${esc(l.name)}<span>${done ? '★ All found' : `${n} of ${l.ids.length}`}</span></h3>
       <ul>${got.map(id => `<li class="${owner(id)} ${id === fresh ? 'new' : ''}">${esc(cat.items[id].name)}</li>`).join('')}${miss.map(id => open
         ? `<li class="${g.rival?.found.includes(id) ? 'rival' : 'left'}">${esc(cat.items[id].name)}</li>` : '<li class="left" aria-hidden="true">?</li>').join('')}
         ${left && !open ? `<li class="sr">${left} left to find</li>` : ''}</ul></section>`;
-  }).join('') + (fog ? `<p class="hidden">${known.length ? `${plural(fog, 'more area')} hidden in the fog.` : `${plural(fog, 'area')} hidden in the fog. Your first find in each one clears it.`}</p>` : '');
+  }).join('') + (rareNow ? '' : rareCard) + (fog ? `<p class="hidden">${known.length ? `${plural(fog, 'more area')} hidden in the fog.` : `${plural(fog, 'area')} hidden in the fog. Your first find in each one clears it.`}</p>` : '');
 };
 
 /* ---------- playing ---------- */
@@ -159,8 +163,8 @@ const dig = () => {
     if (ids.length) live.v.go(+ids.at(-1), false, true);
   }
   // Once you're under way, phones drop the description to leave room for the map above the keyboard.
-  $('.hud').classList.toggle('going', E.total(g) > 0);
-  $('.stat').innerHTML = solo ? `${hearts(g.players[0].lamps)}<span>${E.total(g)} of ${cat.items.length} found</span>${g.rival ? `<span>${esc(g.rival.name)}: ${g.rival.found.length}</span>` : ''}`
+  $('.hud').classList.toggle('going', E.score(g) > 0);
+  $('.stat').innerHTML = solo ? `${hearts(g.players[0].lamps)}<span>${E.total(g)} of ${cat.items.length} found</span>${E.rares(g).length ? `<span class="plus">+${E.rares(g).length} rare</span>` : ''}${g.rival ? `<span>${esc(g.rival.name)}: ${theirs(g.rival)}</span>` : ''}`
     : g.players.map((p, i) => `<span class="who ${g.turn === i ? 'on' : ''}">${esc(p.name)} ${E.count(g, i)} ${hearts(p.lamps)}</span>`).join('');
   const input = $('#guess'), wait = botsTurn();
   input.readOnly = wait; $('.ask button').disabled = wait;
@@ -175,24 +179,24 @@ const summary = cat => {
   // An area you never found is just a cloud, so the grid doesn't give away its size.
   const lines = cat.layers.map((l, i) => l.ids.some(id => id in g.by) ? l.ids.map(id => id in g.by ? w.biomes[i].square : '⬜').join('') + (E.cleared(g, i) ? '⭐' : '') : '☁️');
   const link = (embedded || !/^https?:$/.test(location.protocol) ? HOSTED : location.origin + location.pathname) + '#';
-  return `🗺️ Fog of Word${g.daily ? ` map ${g.daily}` : ''}: ${cat.title}\n${E.total(g)}/${cat.items.length}${g.rival ? ` (${g.rival.name}: ${g.rival.found.length})` : ''}\n\n${lines.join('\n')}\n\nExplore further than me: ${link}${E.encode(g, save.names[0])}`;
+  return `🗺️ Fog of Word${g.daily ? ` map ${g.daily}` : ''}: ${cat.title}\n${E.total(g)}/${cat.items.length}${E.rares(g).length ? ` + ${E.rares(g).length} rare ✨` : ''}${g.rival ? ` (${g.rival.name}: ${theirs(g.rival)})` : ''}\n\n${lines.join('\n')}\n\nExplore further than me: ${link}${E.encode(g, save.names[0])}`;
 };
 const headline = pct => pct === 100 ? 'The whole map!' : pct >= 75 ? 'Master explorer' : pct >= 50 ? 'Seasoned traveller' : pct >= 25 ? 'Off the beaten track' : 'Still foggy';
 const result = () => {
-  const cat = E.load(g.cat), n = E.total(g), r = g.rival, solo = g.mode === 'solo';
+  const cat = E.load(g.cat), n = E.score(g), extra = E.rares(g).length, r = g.rival, solo = g.mode === 'solo';
   let title, text;
   if (r) {
-    title = n > r.found.length ? `You out-explored ${r.name}` : n < r.found.length ? `${r.name} went further` : 'Neck and neck';
-    const mine = Object.keys(g.by).filter(i => !r.found.includes(+i)).length, theirs = r.found.filter(i => !(i in g.by)).length;
-    text = `You found ${n} and ${r.name} found ${r.found.length}. You got ${mine} that ${r.name} missed, and ${r.name} got ${theirs} that you missed.`;
+    title = n > theirs(r) ? `You out-explored ${r.name}` : n < theirs(r) ? `${r.name} went further` : 'Neck and neck';
+    const mine = Object.keys(g.by).filter(i => !r.found.includes(+i)).length, missed = r.found.filter(i => !(i in g.by)).length;
+    text = `You found ${n} and ${r.name} found ${theirs(r)}. ${extra || r.rare ? 'On the map, you' : 'You'} got ${mine} that ${r.name} missed, and ${r.name} got ${missed} that you missed.`;
   } else if (solo) {
     title = headline(E.pct(g));
-    text = `You found ${n} of ${cat.items.length}.`;
+    text = `You found ${E.total(g)} of ${cat.items.length}${extra ? `, plus ${plural(extra, 'rare find')}` : ''}.`;
   } else {
     const w = g.over.winner;
     title = w < 0 ? 'It’s a draw' : g.players[w].name === 'You' ? 'You win' : `${g.players[w].name} wins`;
     text = g.over.why === 'bedrock' ? `Between you, you found everything.${w < 0 ? '' : ' Most hearts left decided it.'}`
-      : `${g.players[1 - w].name} ran out of hearts. Between you, you found ${n} of ${cat.items.length}.`;
+      : `${g.players[1 - w].name} ran out of hearts. Between you, you found ${E.total(g)} of ${cat.items.length}${extra ? `, plus ${plural(extra, 'rare find')}` : ''}.`;
   }
   if (g.daily) text += ` ${streak()}-day streak. New map tomorrow.`;
   const gaps = cat.layers.filter(l => { const k = l.ids.filter(i => i in g.by).length; return k && l.ids.length - k === 1; });
@@ -218,7 +222,7 @@ const changed = () => {
   clearTimeout(timer);
   save.game = g && !g.over ? g : null;
   if (g && revealed() && g.mode === 'solo') {
-    const n = E.total(g);
+    const n = E.score(g);
     if (n >= (save.found[g.cat] ?? 0)) { save.found[g.cat] = n; save.maps[g.cat] = Object.keys(g.by).map(Number); }
     if (g.daily && !(g.daily in save.days)) save.days[g.daily] = n;
   }
@@ -237,16 +241,20 @@ const react = r => {
   const cat = E.load(g.cat), it = cat.items[r.id]?.name, l = cat.layers[r.layer], area = l && `“${l.name}”`;
   const name = g.mode === 'solo' ? '' : g.players[r.player ?? g.turn].name, who = name && name !== 'You' ? name : 'You';
   if (r.type === 'hit') {
-    fresh = focus = r.id;
+    fresh = focus = r.id; rareNow = null;
     const left = l.ids.filter(i => !(i in g.by)).length;
     msg = { text: r.done ? `${who} reached ${it}. ${area} is fully explored!` : r.first ? `${who} reached ${it} and discovered a new area: ${area}! ${left} more to find there.`
       : `${who} reached ${it}${r.fixed ? ' (we fixed the spelling)' : ''}. ${left} left in ${area}.` };
+  }
+  if (r.type === 'rare') {
+    rareNow = r.rare; fresh = focus = null;
+    msg = { text: `Ooh, a rare one! ${who} found ${r.rare}${r.fixed ? ' (we fixed the spelling)' : ''}. It’s off the map, but it counts.` };
   }
   if (r.type === 'miss') msg = { text: `A wild “${r.text}” appeared! That’s not on the map. ${g.over ? g.strikes === 1 ? 'Game over!' : `${who} lost the last heart.` : `${who} lost a heart.`}`, text0: r.text, player: r.player,
     acts: E.canAppeal(g, r.player) ? [['appeal', 'That should count'], ...(g.over ? [['finish', 'See the whole map']] : [])] : null };
   if (r.type === 'pass') msg = { text: `${who} passed and lost a heart.` };
   if (r.type === 'nope') msg = { text: `${r.why} No heart lost.` };
-  if (r.type === 'dupe') { focus = r.id; msg = { text: `${it} is already on the map.` }; }
+  if (r.type === 'dupe') { focus = r.id ?? null; msg = { text: r.rare ? `You already have ${r.rare}. No heart lost.` : `${it} is already on the map.` }; }
   if (r.type === 'maybe') msg = { text: `Did you mean “${it}”?`, id: r.id, acts: [['yes', 'Yes'], ['no', 'No']] };
   if (r.type === 'again') msg = { text: 'Already tried that one. No heart lost.' };
   if (r.type === 'hit' && live && $('.hud')) live.v.go(r.id, r.first, calm);
@@ -261,12 +269,18 @@ const react = r => {
       flash(ban, 'go');
     }
   }
+  if (r.type === 'rare') {
+    const ban = $('.ban');
+    ban.innerHTML = `<small>✨ Rare find ✨</small>${esc(r.rare)}`;
+    ban.style.top = `${Math.max(0, ($('.hud').offsetHeight + 24 - $('.map').getBoundingClientRect().top) / $('.map').offsetHeight * 100)}%`;
+    flash(ban, 'go');
+  }
   if (r.type === 'miss') flash($('.map'), 'hurt');
 };
 
 const acts = {
   home() { g = null; msg = null; changed(); scrollTo(0, 0); },
-  resume() { g = save.game; msg = { text: 'Welcome back, explorer.' }; fresh = focus = null; app.innerHTML = ''; changed(); scrollTo(0, 0); },
+  resume() { g = save.game; msg = { text: 'Welcome back, explorer.' }; fresh = focus = rareNow = null; app.innerHTML = ''; changed(); scrollTo(0, 0); },
   again() { start(g.cat, g.mode, g.rival); },
   stop() { msg = { text: 'Give up and see the whole map?', acts: [['stopnow', 'Yes, give up'], ['keep', 'Keep going']] }; render(); },
   stopnow() { E.stop(g); msg = null; changed(); scrollTo(0, 0); },

@@ -51,7 +51,10 @@ globalThis.Engine = (() => {
     for (const ch of items.map(i => i.name).join()) h = (h * 31 + ch.charCodeAt(0)) % 46656;
     const nope = Object.fromEntries(Object.entries(src.nope || {}).map(([k, v]) => [key(k), v]));
     for (const f of (src.free || '').split('|')) if (f) nope[key(f)] ??= src.freeWhy;
-    return cache[id] = { ...src, items, layers, nope, sum: h.toString(36) };
+    // Every spelling of a rare answer points at its main name.
+    const rare = {}, rares = [];
+    for (const r of (src.rare || '').split('|')) if (r) { const n = r.split('/'); rares.push(n[0]); for (const x of n) rare[key(x)] ??= n[0]; }
+    return cache[id] = { ...src, items, layers, nope, rare, rares, sum: h.toString(36) };
   };
 
   const digits = s => s.replace(/\D/g, '');
@@ -61,6 +64,7 @@ globalThis.Engine = (() => {
     const exact = cat.items.findIndex(i => i.keys.includes(k));
     if (exact >= 0) return { id: exact, exact: true };
     if (cat.nope[k]) return { nope: cat.nope[k] };
+    if (cat.rare[k]) return { rare: cat.rare[k] };
 
     const slips = t => { const n = Math.min(t.length, k.length); return n >= 9 ? 2 : n >= 5 ? 1 : 0; };
     // Part of the title, or the title plus extra words. "Dino" can stand for "dinosaur".
@@ -85,8 +89,9 @@ globalThis.Engine = (() => {
       .filter(x => x.s < 99).sort((a, b) => a.s - b.s || taken(a.id) - taken(b.id));
     const [best, next] = ranked;
     if (best?.s < 10) return { id: best.id, ask: cat.exact || (next?.s === best.s && !taken(next.id)) };
-    const slip = !cat.exact && Object.keys(cat.nope).find(t => digits(t) === digits(k) && distance(k, t) <= slips(t));
-    if (slip) return { nope: cat.nope[slip] };
+    const slip = !cat.exact && [...Object.keys(cat.rare), ...Object.keys(cat.nope)].filter(t => digits(t) === digits(k))
+      .map(t => ({ t, d: distance(k, t) })).filter(x => x.d <= slips(x.t)).sort((a, b) => a.d - b.d)[0]?.t;
+    if (slip) return cat.rare[slip] ? { rare: cat.rare[slip], fixed: true } : { nope: cat.nope[slip] };
     return best ? { id: best.id, ask: true } : null;
   };
 
@@ -97,8 +102,10 @@ globalThis.Engine = (() => {
   });
 
   const cleared = (g, n) => load(g.cat).layers[n].ids.every(i => i in g.by);
-  const count = (g, p) => Object.values(g.by).filter(x => x === p).length;
+  const rares = g => Object.keys(g.rare || {});
+  const count = (g, p) => [...Object.values(g.by), ...Object.values(g.rare || {})].filter(x => x === p).length;
   const total = g => Object.keys(g.by).length;
+  const score = g => total(g) + rares(g).length;
   const pct = g => Math.floor(total(g) / load(g.cat).items.length * 100);
 
   const nextTurn = g => { if (g.mode !== 'solo' && !g.over) g.turn = 1 - g.turn; };
@@ -128,6 +135,14 @@ globalThis.Engine = (() => {
     if (!k || g.over) return { type: 'empty' };
     const m = match(cat, text, id => id in g.by);
     if (m?.nope) return { type: 'nope', why: m.nope };
+    if (m?.rare) {
+      g.rare ||= {};
+      if (m.rare in g.rare) return { type: 'dupe', rare: m.rare };
+      g.rare[m.rare] = g.turn;
+      const player = g.turn;
+      nextTurn(g);
+      return { type: 'rare', rare: m.rare, fixed: m.fixed, player };
+    }
     if (m && m.id in g.by) return { type: 'dupe', id: m.id };
     if (m?.ask) return { type: 'maybe', id: m.id };
     if (m) return { ...take(g, m.id), fixed: !m.exact };
@@ -161,16 +176,16 @@ globalThis.Engine = (() => {
   const encode = (g, name) => {
     let bits = 0n;
     for (const i of Object.keys(g.by)) bits |= 1n << BigInt(i);
-    return [g.cat, load(g.cat).sum, bits.toString(16), name.replace(/[^a-z0-9]/gi, '').slice(0, 12) || 'Rival', g.strikes || 4].join('-');
+    return [g.cat, load(g.cat).sum, bits.toString(16), name.replace(/[^a-z0-9]/gi, '').slice(0, 12) || 'Rival', g.strikes || 4, ...(rares(g).length ? [rares(g).length] : [])].join('-');
   };
   const decode = code => {
-    const m = /([a-z]+)-([a-z0-9]+)-([0-9a-f]{1,32})-([a-z0-9]{1,12})(?:-([1-5]))?(?![a-z0-9-])/i.exec(String(code || '').split('#').pop());
+    const m = /([a-z]+)-([a-z0-9]+)-([0-9a-f]{1,32})-([a-z0-9]{1,12})(?:-([1-5])(?:-(\d{1,3}))?)?(?![a-z0-9-])/i.exec(String(code || '').split('#').pop());
     const cat = m && load(m[1].toLowerCase());
     if (!cat) return { error: 'That doesn’t look like a challenge code.' };
     if (cat.sum !== m[2].toLowerCase()) return { error: 'That code is from a different version of this list.' };
     const bits = BigInt('0x' + m[3]), found = cat.items.map((_, i) => i).filter(i => bits >> BigInt(i) & 1n);
-    return { cat: cat.id, name: m[4], strikes: +m[5] || null, found };
+    return { cat: cat.id, name: m[4], strikes: +m[5] || null, found, rare: +m[6] || 0 };
   };
 
-  return { STRIKES, MAX_STRIKES, key, load, create, guess, accept, appeal, canAppeal, pass, stop, botTurn, total, pct, count, cleared, encode, decode };
+  return { STRIKES, MAX_STRIKES, key, load, create, guess, accept, appeal, canAppeal, pass, stop, botTurn, total, score, rares, pct, count, cleared, encode, decode };
 })();

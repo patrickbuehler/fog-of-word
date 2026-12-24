@@ -18,9 +18,11 @@ That sentence is the whole game, and it should stay that way. The rest is discov
 
 - Answers sit in areas hidden by fog. Your first find in an area clears it and shows its name and how many it holds, which is a clue to the others.
 - Every cleared area has a sign on the map and a card beside it, showing what you've found and a blank for each one left.
-- You only lose your heart for something that's wrong. Real answers that aren't on the list, tempting mistakes ("Bonn"), typos and
+- You only lose your heart for something that's wrong. Tempting mistakes ("Bonn"), typos and
   repeats are all free, and say why.
 - Spelling, punctuation, articles and small words don't matter. If a guess is close but not certain, the game asks "Did you mean…?".
+- The best-known answers are on the map. In the open categories, hundreds of rarer ones score too, as rare finds: they get their own card
+  with no blanks, since nobody could name them all. Knowing something obscure should feel clever, never punished.
 - "That should count" gives the heart back, twice per map, and logs the answer so the list can be fixed.
 
 The score is how many you found. An earlier version had paid hints, lives earned back and bonus depth. They were cut
@@ -50,7 +52,8 @@ At most eight layers per category, one for each kind of terrain.
 ## Adding a category
 
 Add an entry to `categories.js` (the format is described at the top), then run the tests. They catch answers that clash and maps that don't fit.
-Add every defensible answer you leave out to `free`, and say in the blurb what counts.
+Add every right answer that's too obscure for the map to `rare`, with its other names, and near misses to `free`. A long `rare` list is what
+makes one life feel fair, so be greedy. Say in the blurb what counts.
 What seems to work: 15 to 45 answers, areas of 3 to 7, and area names that help you guess the rest without giving it away.
 Changing a list's answers makes old challenge codes for it stop working, on purpose.
 
@@ -63,7 +66,7 @@ Changing a list's answers makes old challenge codes for it stop working, on purp
 ## Known limits
 
 - Capitals and elements were checked against public datasets, and the number of Pixar films against the web. Shakespeare, pasta, orchestra
-  and stationery were compiled by hand, so the free lists are what protect players there.
+  and stationery were compiled by hand, so the long rare lists are what protect players there.
 - Eight categories means the daily repeats every eight days. It needs a much longer run before a public launch.
 - Best scores and disputed answers are stored in one browser only.
 - Challenge codes can be faked, and nothing stops anyone looking answers up.

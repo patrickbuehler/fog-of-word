@@ -106,7 +106,7 @@ test('fair guesses never cost a strike', () => {
   const struck = Object.entries(fair).flatMap(([cat, list]) => list.split('|')
     .filter(s => E.guess(E.create(cat, 'solo'), s).type === 'miss').map(s => `${cat}: ${s}`));
   assert.deepEqual(struck, []);
-  for (const [cat, s] of [['capitals', 'Birmingham'], ['pasta', 'pizza'], ['pixar', 'Titanic'], ['shakespeare', 'Dracula'], ['orchestra', 'kazoo'], ['stationery', 'hammer'], ['elements', 'copper'], ['sun', 'sunzilla']])
+  for (const [cat, s] of [['capitals', 'Birmingham'], ['pasta', 'pizza'], ['pixar', 'Titanic'], ['shakespeare', 'Dracula'], ['orchestra', 'pizza'], ['stationery', 'hammer'], ['elements', 'copper'], ['sun', 'sunzilla']])
     assert.equal(E.guess(E.create(cat, 'solo'), s).type, 'miss', s);
 });
 test('no capital, element or film went missing', () => {
@@ -146,4 +146,24 @@ test('every category gets a map where each answer has its own clear spot on land
     assert(w.H <= 48, `${c.id}: map is too tall (${w.H})`);
     assert.equal(new Set(w.biomes).size, cat.layers.length, `${c.id}: two areas look the same`);
   }
+});
+test('rare answers score once, under any of their names, and never clash', () => {
+  for (const c of cats) {
+    const cat = E.load(c.id), seen = new Map();
+    for (const r of (c.rare || '').split('|').filter(Boolean)) for (const n of r.split('/')) {
+      const k = E.key(n);
+      assert(!cat.items.some(i => i.keys.includes(k)), `${c.id}: ${n} is on the map too`);
+      assert(!cat.nope[k], `${c.id}: ${n} is also a wrong answer`);
+      assert((seen.get(k) ?? r) === r, `${c.id}: ${n} is listed twice (${seen.get(k)})`);
+      seen.set(k, r);
+      const got = E.guess(E.create(c.id, 'solo'), n);
+      assert.deepEqual([got.type, got.rare], ['rare', r.split('/')[0]], n);
+    }
+  }
+  const g = E.create('pasta', 'solo');
+  assert.equal(E.guess(g, 'snails').rare, 'Lumache'); assert.equal(E.guess(g, 'lumache').type, 'dupe'); assert.equal(E.guess(g, 'garganeli').rare, 'Garganelli');
+  E.guess(g, 'penne');
+  assert.deepEqual([E.total(g), E.score(g), g.players[0].lamps], [1, 3, 1]);
+  const d = E.decode(E.encode(g, 'Sam'));
+  assert.deepEqual([d.found.length, d.rare, d.strikes, d.name], [1, 2, 1, 'Sam']);
 });
