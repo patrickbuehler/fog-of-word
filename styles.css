@@ -18,6 +18,7 @@ canvas{display:block;width:100%;image-rendering:pixelated}
 .frame{border:4px solid var(--paper);box-shadow:0 0 0 4px var(--navy)}
 
 /* home */
+.lang{text-align:right;margin-bottom:10px}.lang a{color:var(--navy);display:inline-block;padding:8px 0 8px 16px}
 .hero{background:var(--sea);color:var(--navy);padding-block:28px 36px}
 .hero h1{font-size:clamp(25px,7.5vw,58px);color:#fff;text-shadow:.09em .09em 0 var(--navy)}
 .hero .rule{font-size:26px;line-height:1.05;margin-top:12px;max-width:32em}

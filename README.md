@@ -32,7 +32,7 @@ because each needed explaining. Before adding a rule, check whether it can be fo
 
 - **On my own:** then send a challenge code. The other person plays the same category and sees what each of you missed.
   The link holds the whole result, so there is no server, and it opens straight into the challenge.
-- **Two players, one screen:** take turns naming one thing. Last one with a heart wins.
+- **Two players, one screen:** take turns naming one thing. Saying something already said costs a life here, and only here. Last one with a heart wins.
 - **Against the computer:** the same duel against a rival that knows about 65% of the list.
 
 ## Sharing
@@ -42,6 +42,16 @@ because each needed explaining. Before adding a rule, check whether it can be fo
   a star for a finished area, and a single cloud for an area never found. It never names an answer.
 - Share opens the phone's own share menu where the browser allows it. claude.ai's frame doesn't, so there only Copy is shown.
 - Links point at the page's own address, or at `HOSTED` in `app.js` when it runs inside claude.ai or from a file.
+
+## English and Spanish
+
+`/` is Fog of Word and `/es/` is Palabruma. They are the same code: the page's `lang` picks the lists and the text.
+
+- `categories.es.js` is written for Spanish speakers rather than translated. Capitals starting with B are different cities, SUN words become SOL words,
+  films accept their titles in Spain, Latin America and English, and food accepts regional names (patata, papa).
+- `i18n.js` holds the interface text, keyed by the English in `app.js`. A test fails if anything on screen has no Spanish.
+- Both share a daily theme. Each language keeps its own streak, and a challenge link opens in the language it was played in.
+- To add a category, add it to both files (the Spanish id is the English one plus `es`) and to `ROTA` in `app.js`, which sets the daily order.
 
 ## The maps
 
@@ -65,8 +75,10 @@ Changing a list's answers makes old challenge codes for it stop working, on purp
 
 ## Known limits
 
-- Capitals and elements were checked against public datasets, and the number of Pixar films against the web. Shakespeare, pasta, orchestra
+- Capitals and elements were checked against public datasets, and the number of Pixar films against the web. Dog breeds come mostly from the MIT-licensed
+  `dog-breeds` npm package. Shakespeare, pasta, orchestra, cheese, animals, fruit and veg
   and stationery were compiled by hand, so the long rare lists are what protect players there.
-- Eight categories means the daily repeats every eight days. It needs a much longer run before a public launch.
+- Twelve categories means the daily repeats every twelve days. It needs a much longer run before a public launch.
+- The Spanish lists and text haven't been checked by a native speaker yet.
 - Best scores and disputed answers are stored in one browser only.
 - Challenge codes can be faked, and nothing stops anyone looking answers up.

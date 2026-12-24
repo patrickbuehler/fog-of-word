@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './categories.js';
+import './categories.es.js';
+import './i18n.js';
+import { readFileSync } from 'node:fs';
 import './engine.js';
 import './map.js';
 const E = globalThis.Engine, cats = globalThis.CATEGORIES;
@@ -151,7 +154,7 @@ test('rare answers score once, under any of their names, and never clash', () =>
   for (const c of cats) {
     const cat = E.load(c.id), seen = new Map();
     for (const r of (c.rare || '').split('|').filter(Boolean)) for (const n of r.split('/')) {
-      const k = E.key(n);
+      const k = E.key(n, cat.lang);
       assert(!cat.items.some(i => i.keys.includes(k)), `${c.id}: ${n} is on the map too`);
       assert(!cat.nope[k], `${c.id}: ${n} is also a wrong answer`);
       assert((seen.get(k) ?? r) === r, `${c.id}: ${n} is listed twice (${seen.get(k)})`);
@@ -166,4 +169,53 @@ test('rare answers score once, under any of their names, and never clash', () =>
   assert.deepEqual([E.total(g), E.score(g), g.players[0].lamps], [1, 3, 1]);
   const d = E.decode(E.encode(g, 'Sam'));
   assert.deepEqual([d.found.length, d.rare, d.strikes, d.name], [1, 2, 1, 'Sam']);
+});
+test('both languages have the same themes, and codes say which one they belong to', () => {
+  const ids = lang => cats.filter(c => E.load(c.id).lang === lang).map(c => c.id.replace(lang === 'es' ? /es$/ : /$^/, '')).sort();
+  assert.deepEqual(ids('es'), ids('en'));
+  const g = E.create('dogses', 'solo'); E.guess(g, 'teckel');
+  const d = E.decode(E.encode(g, 'Ana'));
+  assert.deepEqual([E.load(d.cat).lang, d.found.length], ['es', 1]);
+});
+test('every phrase on screen has a Spanish version with the same blanks', () => {
+  const src = readFileSync(new URL('./app.js', import.meta.url), 'utf8') + readFileSync(new URL('./engine.js', import.meta.url), 'utf8').replace(/error: ('[^']+')/g, 't($1)');
+  const used = new Set([...src.matchAll(/\bt\('([^']+)'/g)].map(m => m[1])), blanks = s => (s.match(/\{\w+\}/g) || []).sort().join();
+  assert(used.size > 80);
+  for (const s of used) { assert(s in I18N.es, `no Spanish for: ${s}`); assert.equal(blanks(I18N.es[s]), blanks(s), s); }
+  for (const [, w] of src.matchAll(/plural\([^()]*?, '([^']+)'\)/g)) assert(w in I18N.plurals, w);
+});
+test('Spanish guesses are forgiven accents, plurals, regional names and classic slips', () => {
+  const ok = {
+    animalses: 'baca>Vaca|cavallo>Caballo|abestruz>Avestruz|los leones>León|tiburones>Tiburón|peces de colores>Pez de colores|chancho>Cerdo|cuy>Cobaya|colibries>Colibrí|jiraffa>Jirafa|hipopotamo>Hipopótamo|erizos>Erizo|carpincho>Capibara|ñu>Ñu|gorilla>Gorila',
+    fruitveges: 'papas>Patata|frutillas>Fresa|sanaoria>Zanahoria|palta>Aguacate|melon>Melón|limones>Limón|platanos>Plátano|maiz>Choclo|arvejas>Guisante|calavaza>Calabaza|veterraga>Remolacha|brocoli>Brécol',
+    pastaes: 'espagueti>Espaguetis|macarron>Macarrones|lasana>Lasaña|penne>Macarrones|cavatelli>Cavatelis|garganelli>Garganelli|canelon>Canelones|codos>Coditos',
+    capitalses: 'berlin>Berlín|bogota>Bogotá|bruselas>Bruselas|la bruselas>Bruselas|belgrado>Belgrado|vagdad>Bagdad',
+    pixares: 'intensamente>Del revés|inside out 2>Del revés 2|monsters inc>Monstruos S.A.|un gran dinosaurio>El viaje de Arlo|up>Up|toy story dos>Toy Story 2|los increibles>Los Increíbles|valiente>Brave|cars>Cars',
+    shakespearees: 'otelo>Otelo|romeo & julieta>Romeo y Julieta|enrique quinto>Enrique V|hamlet>Hamlet|sueño de una noche de verano>El sueño de una noche de verano',
+    dogses: 'pastor aleman>Pastor alemán|salchicha>Perro salchicha|pug>Carlino|pequines>Pequinés|malinois>Pastor belga|affenpinscher>Affenpinscher|chiguagua>Chihuahua|rotweiler>Rottweiler',
+    cheesees: 'parmesano>Parmesano|queso manchego>Manchego|muzzarella>Mozzarella|brie>Brie|roquefor>Roquefort|idiazabal>Idiazábal|epoisses>Époisses',
+    elementses: 'hidrogeno>Hidrógeno|iodo>Yodo|tungsteno>Wolframio|asufre>Azufre|fluor>Flúor',
+    sunes: 'solución>Solución|soltera>Soltero|solo>Solo|soledad>Soledad|solidaridad>Solidaridad',
+    orchestraes: 'chelo>Violonchelo|violines>Violín|guitarra>Guitarra|kazoo>Mirlitón|sheila>|oboe>Oboe'.replace('sheila>|', ''),
+    stationeryes: 'boli>Bolígrafo|lapices>Lápiz|birome>Bolígrafo|tipex>Típex|post-it>Notas adhesivas|tijera>Tijeras|goma de borrar>Goma de borrar|mochila>Mochila|clips>Clip'
+  };
+  const bad = [];
+  for (const [cat, list] of Object.entries(ok)) for (const pair of list.split('|')) {
+    const [s, want] = pair.split('>'), g = E.create(cat, 'solo'), r = E.guess(g, s), got = r.rare || E.load(cat).items[r.id]?.name;
+    if (got !== want) bad.push(`${cat}: ${s} → ${got || r.type} (wanted ${want})`);
+  }
+  assert.deepEqual(bad, []);
+  for (const [cat, s] of [['sunes', 'solicitamos'], ['animalses', 'dragón'], ['capitalses', 'Bolivia'], ['elementses', 'helio'], ['fruitveges', 'almendra']]) assert.notEqual(E.guess(E.create(cat, 'solo'), s).type, 'miss', s);
+  for (const [cat, s] of [['animalses', 'mesa'], ['capitalses', 'Birmingham'], ['fruitveges', 'coche'], ['dogses', 'ventana'], ['sunes', 'sombrero']]) assert.equal(E.guess(E.create(cat, 'solo'), s).type, 'miss', s);
+});
+test('repeats are free, except between two players', () => {
+  for (const [mode, type] of [['solo', false], ['bot', false], ['pair', true]]) {
+    const g = E.create('pasta', mode, ['A', 'B']);
+    E.guess(g, 'penne'); if (mode === 'bot') g.turn = 0;
+    const r = E.guess(g, 'penne');
+    assert.equal(r.type, 'dupe'); assert.equal(!!r.lost, type); assert.equal(!!g.over, type, mode);
+  }
+  const g = E.create('pasta', 'pair', ['A', 'B']);
+  E.guess(g, 'snails'); E.guess(g, 'lumache');
+  assert.deepEqual([g.over.winner, g.over.repeat], [0, 'Lumache']);
 });

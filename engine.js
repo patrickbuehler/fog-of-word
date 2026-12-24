@@ -2,22 +2,29 @@
 globalThis.Engine = (() => {
   const STRIKES = 1, MAX_STRIKES = 5, APPEALS = 2;
   const BOT_KNOWS = 0.65;
-  const NUM = { one: '1', two: '2', three: '3', four: '4', five: '5' };
-  const FILLER = new Set('the a an of and in on to for with at by'.split(' '));
+  const NUM = { en: { one: '1', two: '2', three: '3', four: '4', five: '5' }, es: { uno: '1', dos: '2', tres: '3', cuatro: '4', cinco: '5' } };
+  const FILLER = { en: new Set('the a an of and in on to for with at by'.split(' ')), es: new Set('el la los las un una unos unas de del y e en con al para por'.split(' ')) };
+  const ARTICLE = { en: /^(the|an?)$/, es: /^(el|la|los|las|una?)$/ };
+  // Spanish plurals: "lápices" meets "lápiz", and "melones" meets "melón".
+  const singular = (x, lang) => {
+    const s = x.length > 3 && /[^s]s$/.test(x) ? x.slice(0, -1) : x;
+    return lang === 'es' && s.length > 4 ? s.replace(/ce$/, 'z').replace(/([lnrdj])e$/, '$1') : s;
+  };
 
   // "The Winter's Tale" and "winters tale" must meet in the middle, so punctuation, accents,
   // plurals, "3rd" and a trailing "1" all wash out here.
-  const words = s => {
+  const words = (s, lang = 'en') => {
     const w = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-      .replace(/&/g, ' and ').replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
-      .map(x => NUM[x] || x.replace(/^(\d+)(st|nd|rd|th)$/, '$1')).map(x => x.length > 3 && /[^s]s$/.test(x) ? x.slice(0, -1) : x);
+      .replace(/&/g, lang === 'es' ? ' y ' : ' and ').replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
+      .map(x => NUM[lang][x] || x.replace(/^(\d+)(st|nd|rd|th)$/, '$1')).map(x => singular(x, lang));
     if (w.length > 1 && w.at(-1) === '1') w.pop();
     return w;
   };
-  const key = s => { const w = words(s); if (w.length > 1 && /^(the|an?)$/.test(w[0])) w.shift(); return w.join(''); };
-  const content = s => { const w = words(s), c = w.filter(x => !FILLER.has(x)); return c.length ? c : w; };
+  const key = (s, lang = 'en') => { const w = words(s, lang); if (w.length > 1 && ARTICLE[lang].test(w[0])) w.shift(); return w.join(''); };
+  const content = (s, lang = 'en') => { const w = words(s, lang), c = w.filter(x => !FILLER[lang].has(x)); return c.length ? c : w; };
   // How it sounds, and then only its consonants: "luka" is Luca, "orekiette" is probably orecchiette.
-  const sound = k => k.replace(/ph/g, 'f').replace(/ch|ck|[kq]/g, 'c').replace(/z/g, 's').replace(/y/g, 'i').replace(/(.)\1+/g, '$1');
+  // Spanish adds its own classics: b/v, silent h, ll/y, and soft c and g.
+  const sound = (k, lang) => (lang !== 'es' ? k : k.replace(/ll/g, 'y').replace(/(^|[^c])h/g, '$1').replace(/v/g, 'b').replace(/c(?=[ei])/g, 's').replace(/g(?=[ei])/g, 'j').replace(/qu/g, 'k')).replace(/ph/g, 'f').replace(/ch|ck|[kq]/g, 'c').replace(/z/g, 's').replace(/y/g, 'i').replace(/(.)\1+/g, '$1');
   const bones = k => k[0] + k.slice(1).replace(/[aeiou]/g, '').replace(/(.)\1+/g, '$1');
 
   // Edit distance where swapping two neighbouring letters counts as one slip.
@@ -33,12 +40,12 @@ globalThis.Engine = (() => {
     return row[b.length];
   };
 
-  const cache = {};
+  const keyOf = key, contentOf = content, cache = {};
   const load = id => {
     if (cache[id]) return cache[id];
     const src = CATEGORIES.find(c => c.id === id);
     if (!src) return null;
-    const items = [];
+    const items = [], lang = src.id.length > 2 && CATEGORIES.some(c => c.id + 'es' === src.id) ? 'es' : 'en', key = s => keyOf(s, lang), content = s => contentOf(s, lang);
     const layers = src.layers.map((l, n) => ({
       name: l.name,
       ids: l.items.map(raw => {
@@ -54,13 +61,20 @@ globalThis.Engine = (() => {
     // Every spelling of a rare answer points at its main name.
     const rare = {}, rares = [];
     for (const r of (src.rare || '').split('|')) if (r) { const n = r.split('/'); rares.push(n[0]); for (const x of n) rare[key(x)] ??= n[0]; }
-    return cache[id] = { ...src, items, layers, nope, rare, rares, sum: h.toString(36) };
+    const known = new Set([...items.flatMap(i => i.keys), ...Object.keys(nope), ...Object.keys(rare)]);
+    // A borrowed answer whose name we already know, under any spelling, is not a new one.
+    for (const r of (src.borrow ? CATEGORIES.find(c => c.id === src.borrow).rare.split('|') : [])) {
+      const n = r.split('/');
+      if (n.some(x => known.has(key(x)))) continue;
+      rares.push(n[0]); for (const x of n) { rare[key(x)] ??= n[0]; known.add(key(x)); }
+    }
+    return cache[id] = { ...src, lang, items, layers, nope, rare, rares, sum: h.toString(36) };
   };
 
   const digits = s => s.replace(/\D/g, '');
   // Returns { id } to accept, { id, ask } to check with the player, { nope } for a free guess, or null for a strike.
   const match = (cat, text, taken) => {
-    const k = key(text), mine = content(text), loose = mine.join('');
+    const lang = cat.lang, k = key(text, lang), mine = content(text, lang), loose = mine.join(''), heard = sound(k, lang);
     const exact = cat.items.findIndex(i => i.keys.includes(k));
     if (exact >= 0) return { id: exact, exact: true };
     if (cat.nope[k]) return { nope: cat.nope[k] };
@@ -79,9 +93,9 @@ globalThis.Engine = (() => {
       if (!it.strict) {
         const d = distance(k, t), len = Math.min(t.length, k.length);
         if (d <= slips(t)) return d;
-        if (sound(t) === sound(k)) return 3;
+        if (sound(t, lang) === heard) return 3;
         if (d <= (len >= 12 ? 4 : len >= 9 ? 3 : len >= 7 ? 2 : 0)) return 10 + d;
-        if (bones(sound(t)).length >= 4 && bones(sound(t)) === bones(sound(k))) return 15;
+        if (bones(sound(t, lang)).length >= 4 && bones(sound(t, lang)) === bones(heard)) return 15;
       }
       return has(w, mine) || has(mine, w) ? 16 : 99;
     };
@@ -90,9 +104,10 @@ globalThis.Engine = (() => {
     const [best, next] = ranked;
     if (best?.s < 10) return { id: best.id, ask: cat.exact || (next?.s === best.s && !taken(next.id)) };
     const slip = !cat.exact && [...Object.keys(cat.rare), ...Object.keys(cat.nope)].filter(t => digits(t) === digits(k))
-      .map(t => ({ t, d: distance(k, t) })).filter(x => x.d <= slips(x.t)).sort((a, b) => a.d - b.d)[0]?.t;
+      .map(t => ({ t, d: t.length > 3 && sound(t, lang) === heard ? .5 : distance(k, t) })).filter(x => x.d <= Math.max(slips(x.t), .5)).sort((a, b) => a.d - b.d)[0]?.t;
     if (slip) return cat.rare[slip] ? { rare: cat.rare[slip], fixed: true } : { nope: cat.nope[slip] };
-    return best ? { id: best.id, ask: true } : null;
+    if (best) return { id: best.id, ask: true };
+    return cat.stems && new RegExp(`^(${cat.stems})`).test(k) ? { nope: 'Es una forma de un verbo. Prueba con el infinitivo.' } : null;
   };
 
   const create = (catId, mode, names = ['You'], rival = null, strikes = STRIKES) => ({
@@ -131,19 +146,28 @@ globalThis.Engine = (() => {
   };
 
   const guess = (g, text) => {
-    const k = key(text), cat = load(g.cat);
+    const cat = load(g.cat), k = key(text, cat.lang);
     if (!k || g.over) return { type: 'empty' };
     const m = match(cat, text, id => id in g.by);
+    // Repeating an answer is free, except between two people, where it's half the fun.
+    const again = out => {
+      if (g.mode !== 'pair') return { type: 'dupe', ...out };
+      const player = g.turn;
+      burn(g);
+      if (g.over) g.over.repeat = out.rare || cat.items[out.id].name;
+      nextTurn(g);
+      return { type: 'dupe', ...out, lost: true, player };
+    };
     if (m?.nope) return { type: 'nope', why: m.nope };
     if (m?.rare) {
       g.rare ||= {};
-      if (m.rare in g.rare) return { type: 'dupe', rare: m.rare };
+      if (m.rare in g.rare) return again({ rare: m.rare });
       g.rare[m.rare] = g.turn;
       const player = g.turn;
       nextTurn(g);
       return { type: 'rare', rare: m.rare, fixed: m.fixed, player };
     }
-    if (m && m.id in g.by) return { type: 'dupe', id: m.id };
+    if (m && m.id in g.by) return again({ id: m.id });
     if (m?.ask) return { type: 'maybe', id: m.id };
     if (m) return { ...take(g, m.id), fixed: !m.exact };
     if (g.tried.includes(k)) return { type: 'again' };
