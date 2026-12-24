@@ -84,12 +84,12 @@ test('challenge codes round-trip and reject other lists', () => {
   assert(E.decode('hello').error);
   assert(E.decode(code.replace(/^pasta-\w+/, 'pasta-zzz9')).error);
 });
-test('strikes default to three, can be sudden death, and travel in the code', () => {
-  assert.equal(E.create('pasta', 'solo').players[0].lamps, 3);
+test('one wrong answer ends the game by default, and other settings travel in the code', () => {
+  assert.equal(E.create('pasta', 'solo').players[0].lamps, 1);
   const g = E.create('pasta', 'bot', ['You', 'Rival'], null, 1);
   E.guess(g, 'zzzz'); assert.equal(g.over.winner, 1);
   for (const n of [1, 5]) assert.equal(E.decode(E.encode(E.create('pasta', 'solo', ['You'], null, n), 'Sam')).strikes, n);
-  const old = E.encode(E.create('pasta', 'solo'), 'Sam').replace(/-3$/, '');
+  const old = E.encode(E.create('pasta', 'solo'), 'Sam').replace(/-1$/, '');
   assert.equal(E.decode(old).name, 'Sam'); assert.equal(E.decode(old).strikes, null);
 });
 test('fair guesses never cost a strike', () => {
@@ -130,7 +130,7 @@ test('close answers are accepted or checked, never struck', () => {
 });
 test('saying yes to a suggestion scores it, and asking costs nothing', () => {
   const g = E.create('pasta', 'solo'), r = E.guess(g, 'penne pasta');
-  assert.equal(g.players[0].lamps, 3); assert.equal(E.total(g), 0);
+  assert.equal(g.players[0].lamps, 1); assert.equal(E.total(g), 0);
   assert.equal(E.accept(g, r.id).type, 'hit'); assert.equal(E.total(g), 1);
   assert.equal(E.guess(g, 'penne pasta').type, 'dupe');
 });

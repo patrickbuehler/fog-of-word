@@ -12,16 +12,16 @@ rewards how much of it you can cover. There is no timer, and an obscure answer i
 
 ## The rules
 
-**Name everything in the category. Three wrong answers and you're out.**
+**Name everything in the category. One wrong answer and you're out.**
 
 That sentence is the whole game, and it should stay that way. The rest is discovered by playing:
 
 - Answers sit in areas hidden by fog. Your first find in an area clears it and shows its name and how many it holds, which is a clue to the others.
 - Every cleared area has a sign on the map and a card beside it, showing what you've found and a blank for each one left.
-- You only lose a heart for something that's wrong. Real answers that aren't on the list, tempting mistakes ("Bonn"), typos and
+- You only lose your heart for something that's wrong. Real answers that aren't on the list, tempting mistakes ("Bonn"), typos and
   repeats are all free, and say why.
 - Spelling, punctuation, articles and small words don't matter. If a guess is close but not certain, the game asks "Did you mean…?".
-- "That should count" gives a heart back, twice per map, and logs the answer so the list can be fixed.
+- "That should count" gives the heart back, twice per map, and logs the answer so the list can be fixed.
 
 The score is how many you found. An earlier version had paid hints, lives earned back and bonus depth. They were cut
 because each needed explaining. Before adding a rule, check whether it can be found by playing. If not, leave it out.
@@ -57,7 +57,7 @@ Changing a list's answers makes old challenge codes for it stop working, on purp
 ## Questions to settle by playing
 
 1. Are closed lists (Pixar films) or judgement-call lists (a stationery shop) more fun? The second kind start more arguments, which may be good.
-2. Are three hearts right? The switch at the bottom of the home page sets 1 to 5, and challenge links carry the number. Remove it before launch. Everything tunable is at the top of `engine.js`.
+2. Is one life right? It started at three. The switch at the bottom of the home page sets 1 to 5, and challenge links carry the number. Remove it before launch. Everything tunable is at the top of `engine.js`.
 3. Is the duel the real game? It may be the best version of "competing on depth".
 
 ## Known limits

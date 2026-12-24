@@ -13,10 +13,11 @@ const HOSTED = 'https://claude.ai/artifact/31FsL5fp4h2jpNaL63YLAS';
 // Storage may be missing in a private window or a sandboxed frame; the game still works without it.
 // `found` holds best scores and `maps` the answers behind them, for the little maps on the home page.
 const KEY = 'fogofword.v1', OLD = 'bedrock.v1';
-const save = { found: {}, maps: {}, days: {}, disputes: [], names: ['', ''], mode: 'solo', game: null, strikes: E.STRIKES };
+const save = { found: {}, maps: {}, days: {}, disputes: [], names: ['', ''], mode: 'solo', game: null, lives: E.STRIKES };
 try {
   const old = JSON.parse(localStorage.getItem(OLD));
-  Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || (old && { days: old.days || {}, found: old.found || {}, names: old.names || save.names, disputes: old.disputes || [], strikes: old.strikes || E.STRIKES }));
+  Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || (old && { days: old.days || {}, found: old.found || {}, names: old.names || save.names, disputes: old.disputes || [] }));
+  delete save.strikes; // The old default of three was saved for everyone, so it can't be told apart from a choice.
 } catch {}
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
@@ -50,7 +51,7 @@ const home = () => {
   const t = today(), played = dayNo() in save.days, duel = save.mode !== 'solo', list = CATEGORIES.filter(c => duel || c !== t);
   app.innerHTML = `
   <header class="hero"><div class="in"><h1>Fog of Word</h1>
-    <p class="rule">Name everything in the category to clear the fog. ${outRule(save.strikes)}</p>
+    <p class="rule">Name everything in the category to clear the fog. ${outRule(save.lives)}</p>
     <div class="daily frame"><div class="win"><canvas data-map="${t.id}" aria-hidden="true"></canvas></div>
       <div class="info"><p>Map ${dayNo()}${streak() ? `, ${streak()}-day streak` : ''}</p><h2>${esc(t.title)}</h2><p>${esc(t.blurb)}</p>
       <div class="row">${save.game ? `<button data-act="resume">Carry on${save.game.cat === t.id ? '' : ` with ${esc(E.load(save.game.cat).title)}`}</button>` : ''}
@@ -69,7 +70,7 @@ const home = () => {
   }).join('')}</div></div>
   <footer class="in foot"><h2>Testing: how many wrong answers?</h2>
     <div class="row strikes" role="group" aria-label="Wrong answers allowed">${Array.from({ length: E.MAX_STRIKES }, (_, i) =>
-      `<button data-strikes="${i + 1}" aria-pressed="${save.strikes === i + 1}">${i + 1}</button>`).join('')}</div>
+      `<button data-strikes="${i + 1}" aria-pressed="${save.lives === i + 1}">${i + 1}</button>`).join('')}</div>
     <p>Used from your next map, in every mode. Anyone you challenge plays with the same number.</p>
     <h2>Got a challenge code?</h2>
     <form id="codeform"><input id="code" autocomplete="off" aria-label="Challenge code" placeholder="Paste it here"><button>Take the challenge</button></form>
@@ -90,7 +91,7 @@ const home = () => {
 
 const start = (catId, mode, rival = null) => {
   const who = mode === 'pair' ? [0, 1].map(i => save.names[i] || `Player ${i + 1}`) : mode === 'bot' ? ['You', 'The rival'] : ['You'];
-  g = E.create(catId, mode, who, rival, rival?.strikes || save.strikes);
+  g = E.create(catId, mode, who, rival, rival?.strikes || save.lives);
   // Only the first solo go at today's category is the daily; a friend's challenge counts too.
   if (mode === 'solo' && catId === today().id && !(dayNo() in save.days)) g.daily = dayNo();
   msg = { text: rival ? `${rival.name} found ${rival.found.length}. Can you beat that? ${outRule(g.strikes)}`
@@ -135,7 +136,7 @@ const talk = () => {
   const text = msg?.text || '', el = $('.typed');
   clearInterval(typing);
   $('#said').textContent = text;
-  $('.talk .row').innerHTML = (msg?.acts || (g.mode !== 'solo' && !botsTurn() ? [['pass', 'Pass']] : [])).map(([a, t]) => `<button class="${a === 'yes' ? '' : 'quiet'}" data-act="${a}">${esc(t)}</button>`).join('');
+  $('.talk .row').innerHTML = (msg?.acts || (g.mode !== 'solo' && !botsTurn() ? [['pass', g.players[g.turn].lamps > 1 ? 'Pass' : 'Give up']] : [])).map(([a, t]) => `<button class="${a === 'yes' || a === 'finish' ? '' : 'quiet'}" data-act="${a}">${esc(t)}</button>`).join('');
   if (calm || el.dataset.text === text) { el.textContent = text; return; }
   el.dataset.text = text;
   let n = 0;
@@ -190,7 +191,7 @@ const result = () => {
   } else {
     const w = g.over.winner;
     title = w < 0 ? 'It’s a draw' : g.players[w].name === 'You' ? 'You win' : `${g.players[w].name} wins`;
-    text = g.over.why === 'bedrock' ? 'Between you, you found everything. Most hearts left decided it.'
+    text = g.over.why === 'bedrock' ? `Between you, you found everything.${w < 0 ? '' : ' Most hearts left decided it.'}`
       : `${g.players[1 - w].name} ran out of hearts. Between you, you found ${n} of ${cat.items.length}.`;
   }
   if (g.daily) text += ` ${streak()}-day streak. New map tomorrow.`;
@@ -241,7 +242,7 @@ const react = r => {
     msg = { text: r.done ? `${who} reached ${it}. ${area} is fully explored!` : r.first ? `${who} reached ${it} and discovered a new area: ${area}! ${left} more to find there.`
       : `${who} reached ${it}${r.fixed ? ' (we fixed the spelling)' : ''}. ${left} left in ${area}.` };
   }
-  if (r.type === 'miss') msg = { text: `A wild “${r.text}” appeared! That’s not on the map. ${who} lost a heart.${g.over ? ' That was the last one.' : ''}`, text0: r.text, player: r.player,
+  if (r.type === 'miss') msg = { text: `A wild “${r.text}” appeared! That’s not on the map. ${g.over ? g.strikes === 1 ? 'Game over!' : `${who} lost the last heart.` : `${who} lost a heart.`}`, text0: r.text, player: r.player,
     acts: E.canAppeal(g, r.player) ? [['appeal', 'That should count'], ...(g.over ? [['finish', 'See the whole map']] : [])] : null };
   if (r.type === 'pass') msg = { text: `${who} passed and lost a heart.` };
   if (r.type === 'nope') msg = { text: `${r.why} No heart lost.` };
@@ -310,7 +311,7 @@ app.addEventListener('click', e => {
   if (!b) return;
   const d = b.dataset;
   if (d.mode) { save.mode = save.mode === d.mode ? 'solo' : d.mode; persist(); home(); $(`[data-mode=${d.mode}]`).focus({ preventScroll: true }); }
-  else if (d.strikes) { save.strikes = +d.strikes; persist(); home(); $(`[data-strikes="${d.strikes}"]`).focus({ preventScroll: true }); }
+  else if (d.strikes) { save.lives = +d.strikes; persist(); home(); $(`[data-strikes="${d.strikes}"]`).focus({ preventScroll: true }); }
   else if (d.area) $(`#area${d.area}`)?.scrollIntoView({ block: revealed() ? 'center' : 'start', behavior: calm ? 'auto' : 'smooth' });
   else if ('today' in d) { start(today().id, 'solo'); focusGuess(); }
   else if (d.cat) { start(d.cat, save.mode); focusGuess(); }

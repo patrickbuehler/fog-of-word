@@ -1,6 +1,6 @@
 // Rules only: no DOM, no storage, no clock. Game state is plain JSON, so it can be saved as is.
 globalThis.Engine = (() => {
-  const STRIKES = 3, MAX_STRIKES = 5, APPEALS = 2;
+  const STRIKES = 1, MAX_STRIKES = 5, APPEALS = 2;
   const BOT_KNOWS = 0.65;
   const NUM = { one: '1', two: '2', three: '3', four: '4', five: '5' };
   const FILLER = new Set('the a an of and in on to for with at by'.split(' '));
