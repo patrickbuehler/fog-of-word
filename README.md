@@ -1,0 +1,69 @@
+# Fog of Word
+
+A word game about knowing one category deeply. A working prototype: plain HTML, CSS and JavaScript, no build step.
+
+Open `index.html` in a browser, or run `python3 -m http.server` in this folder if you want challenge links that work.
+Tests: `node --test test.mjs`
+
+## The idea
+
+Krillion asks seven quick questions and rewards the answer nobody else thinks of. Fog of Word asks one question and
+rewards how much of it you can cover. There is no timer, and an obscure answer is worth the same as an obvious one.
+
+## The rules
+
+**Name everything in the category. Three wrong answers and you're out.**
+
+That sentence is the whole game, and it should stay that way. The rest is discovered by playing:
+
+- Answers sit in areas hidden by fog. Your first find in an area clears it and shows its name and how many it holds, which is a clue to the others.
+- Every cleared area has a sign on the map and a card beside it, showing what you've found and a blank for each one left.
+- You only lose a heart for something that's wrong. Real answers that aren't on the list, tempting mistakes ("Bonn"), typos and
+  repeats are all free, and say why.
+- Spelling, punctuation, articles and small words don't matter. If a guess is close but not certain, the game asks "Did you mean…?".
+- "That should count" gives a heart back, twice per map, and logs the answer so the list can be fixed.
+
+The score is how many you found. An earlier version had paid hints, lives earned back and bonus depth. They were cut
+because each needed explaining. Before adding a rule, check whether it can be found by playing. If not, leave it out.
+
+## Ways to play
+
+- **On my own:** then send a challenge code. The other person plays the same category and sees what each of you missed.
+  The link holds the whole result, so there is no server, and it opens straight into the challenge.
+- **Two players, one screen:** take turns naming one thing. Last one with a heart wins.
+- **Against the computer:** the same duel against a rival that knows about 65% of the list.
+
+## Sharing
+
+- Everyone gets the same numbered map each day. Only the first go counts towards the streak, and arriving from a friend's challenge counts.
+- The shared text shows one row per area in its map colour, white squares for what was missed,
+  a star for a finished area, and a single cloud for an area never found. It never names an answer.
+- Share opens the phone's own share menu where the browser allows it. claude.ai's frame doesn't, so there only Copy is shown.
+- Links point at the page's own address, or at `HOSTED` in `app.js` when it runs inside claude.ai or from a file.
+
+## The maps
+
+`map.js` draws a map from any category: one area per layer, one landmark per answer, bigger lists on taller maps. The layout is
+seeded by the category's id, so everyone sees the same one. All the pixel art is original and lives in that file as text.
+At most eight layers per category, one for each kind of terrain.
+
+## Adding a category
+
+Add an entry to `categories.js` (the format is described at the top), then run the tests. They catch answers that clash and maps that don't fit.
+Add every defensible answer you leave out to `free`, and say in the blurb what counts.
+What seems to work: 15 to 45 answers, areas of 3 to 7, and area names that help you guess the rest without giving it away.
+Changing a list's answers makes old challenge codes for it stop working, on purpose.
+
+## Questions to settle by playing
+
+1. Are closed lists (Pixar films) or judgement-call lists (a stationery shop) more fun? The second kind start more arguments, which may be good.
+2. Are three hearts right? The switch at the bottom of the home page sets 1 to 5, and challenge links carry the number. Remove it before launch. Everything tunable is at the top of `engine.js`.
+3. Is the duel the real game? It may be the best version of "competing on depth".
+
+## Known limits
+
+- Capitals and elements were checked against public datasets, and the number of Pixar films against the web. Shakespeare, pasta, orchestra
+  and stationery were compiled by hand, so the free lists are what protect players there.
+- Eight categories means the daily repeats every eight days. It needs a much longer run before a public launch.
+- Best scores and disputed answers are stored in one browser only.
+- Challenge codes can be faked, and nothing stops anyone looking answers up.
